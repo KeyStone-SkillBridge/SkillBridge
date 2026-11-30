@@ -27,7 +27,7 @@ export default function NewPasswordScreen() {
   const params = useLocalSearchParams();
 
   const email = params?.email || "";
-  const code = params?.code || "";
+  const resetToken = params?.resetToken || "";
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -49,10 +49,10 @@ export default function NewPasswordScreen() {
     try {
       const payload = {
         email: email.trim().toLowerCase(),
-        code: code.trim(),
         newPassword: password,
+        confirmPassword,
       };
-      await authService.resetPassword(payload);
+      await authService.resetPassword(payload, resetToken);
 
       Alert.alert(
         "Password Reset Successful",

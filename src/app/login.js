@@ -24,6 +24,7 @@ import { getErrorMessage } from "../services/api";
 import { asList, authService, skillGapService } from "../services/endpoints";
 import { invalidateSkillBridge } from "../services/useSkillBridge";
 import { logError } from "../services/logger";
+import { setPendingCredentials } from "../services/session";
 import { useSingleFlight } from "../services/singleFlight";
 
 export default function LoginScreen() {
@@ -82,6 +83,36 @@ export default function LoginScreen() {
     } catch (error) {
       logError("login", "handleLogin", error);
       const status = error.response?.status;
+
+      // 403 = the account exists but its email isn't verified yet. Send a fresh
+      // code and continue on the verification screen, which logs the user in
+      // with these credentials once the code is confirmed.
+      if (status === 403) {
+        Alert.alert(
+          "Verify your email",
+          "Your email address isn't verified yet. We'll send you a new code.",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Send code",
+              onPress: async () => {
+                try {
+                  await authService.resendVerificationCode({ email: cleanEmail });
+                } catch (resendError) {
+                  logError("login", "resend verification code", resendError);
+                }
+                setPendingCredentials(cleanEmail, password);
+                router.push({
+                  pathname: "/verify-email",
+                  params: { email: cleanEmail },
+                });
+              },
+            },
+          ],
+        );
+        return;
+      }
+
       const serverMessage =
         status === 401 || status === 400
           ? error.response?.data?.message || "Invalid email or password."

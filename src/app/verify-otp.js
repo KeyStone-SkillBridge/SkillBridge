@@ -19,7 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import LogoSvg from "../../assets/images/logo.svg";
 import { getErrorMessage } from "../services/api";
-import { authService } from "../services/endpoints";
+import { authService, unwrap } from "../services/endpoints";
 import { logError } from "../services/logger";
 import { useSingleFlight } from "../services/singleFlight";
 
@@ -86,14 +86,25 @@ export default function VerifyOtpScreen() {
     try {
       // This screen only handles the password-reset flow (signup verification
       // lives on /verify-email).
-      await authService.verifyResetCode({
+      const res = await authService.verifyResetCode({
         email: userEmail,
         code: fullCode,
       });
 
+      // The server answers with a 10-minute reset token that the next screen
+      // must send when it sets the new password.
+      const resetToken = unwrap(res)?.resetToken;
+      if (!resetToken) {
+        Alert.alert(
+          "Verification Failed",
+          "The server did not return a reset token. Please request a new code.",
+        );
+        return;
+      }
+
       router.push({
         pathname: "/new-password",
-        params: { email: userEmail, code: fullCode },
+        params: { email: userEmail, resetToken },
       });
     } catch (error) {
       logError("verify-otp", "verify reset code", error);

@@ -4,16 +4,19 @@ import { classifyFailure, reportConnectivityProblem } from "./connectivity";
 import { log, logError, warn } from "./logger";
 import { clearSession, getToken, notifyUnauthorized } from "./session";
 
-export const BASE_URL = "https://skillbridge-api.tb-skillbridge-backend.workers.dev";
+export const BASE_URL = "https://skillbridge-backend-1b07.onrender.com/";
 
 // ---- Tunables ---------------------------------------------------------------
-const REQUEST_TIMEOUT_MS = 15000;
+// Render's free plan sleeps when idle and the first request after that took
+// ~23s to be answered, so ordinary requests must outlast a cold start.
+const REQUEST_TIMEOUT_MS = 45000;
 const UPLOAD_TIMEOUT_MS = 90000;
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 1000;
-// The server has been measured crashing on ordinary read routes about half the
-// time (Cloudflare error 1101, answered in ~250ms) and succeeding on the next
-// call, so reads get more, and quicker, retries after a server error.
+// The old Cloudflare Workers host crashed on ordinary read routes about half the
+// time (error 1101) and succeeded on the next call. The API now runs on Render
+// and is stable, but reads still get a few quick retries after a server error
+// (for example while the service restarts).
 const SERVER_ERROR_RETRIES = 3;
 const SERVER_ERROR_RETRY_DELAY_MS = 400;
 // An attempt that took this long without an answer counts as a hang (React
@@ -45,8 +48,10 @@ const api = axios.create({
 
 // ---- Small helpers ---------------------------------------------------------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const describe = (config) => `${(config?.method || "get").toUpperCase()} ${config?.url || ""}`;
-const waitedMs = (config) => (config?.__startedAt ? Date.now() - config.__startedAt : 0);
+const describe = (config) =>
+  `${(config?.method || "get").toUpperCase()} ${config?.url || ""}`;
+const waitedMs = (config) =>
+  config?.__startedAt ? Date.now() - config.__startedAt : 0;
 
 function parseBody(data) {
   if (typeof data !== "string") return data;
@@ -62,11 +67,15 @@ function setAuthorization(config, token) {
   if (config.headers && typeof config.headers.set === "function") {
     config.headers.set("Authorization", `Bearer ${token}`);
   } else {
-    config.headers = { ...(config.headers || {}), Authorization: `Bearer ${token}` };
+    config.headers = {
+      ...(config.headers || {}),
+      Authorization: `Bearer ${token}`,
+    };
   }
 }
 
-const isServerFailure = (error) => [500, 502, 503, 504].includes(error?.response?.status);
+const isServerFailure = (error) =>
+  [500, 502, 503, 504].includes(error?.response?.status);
 
 function canRetry(error) {
   const config = error?.config;
@@ -76,7 +85,9 @@ function canRetry(error) {
   const method = (config.method || "get").toLowerCase();
   const url = config.url || "";
   const isRead = method === "get" || method === "head";
-  const isRetryableWrite = RETRYABLE_WRITE_PATHS.some((path) => url.includes(path));
+  const isRetryableWrite = RETRYABLE_WRITE_PATHS.some((path) =>
+    url.includes(path),
+  );
   if (!isRead && !isRetryableWrite) return false;
 
   // No response at all.
@@ -93,7 +104,10 @@ function canRetry(error) {
 }
 
 // Human-readable message from any axios error.
-export function getErrorMessage(error, fallback = "Something went wrong. Please try again.") {
+export function getErrorMessage(
+  error,
+  fallback = "Something went wrong. Please try again.",
+) {
   if (!error) return fallback;
   if (error.userMessage) return error.userMessage;
 
@@ -105,7 +119,9 @@ export function getErrorMessage(error, fallback = "Something went wrong. Please 
     data?.message ||
     data?.error ||
     data?.detail ||
-    (Array.isArray(data?.errors) ? data.errors.map((e) => e.message || e).join("\n") : null);
+    (Array.isArray(data?.errors)
+      ? data.errors.map((e) => e.message || e).join("\n")
+      : null);
   if (message) return String(message);
 
   if (error.code === "ECONNABORTED") {
@@ -128,15 +144,22 @@ api.interceptors.request.use(
         setAuthorization(config, token);
         config.__token = token; // remembered so a 401 can be matched to it
       } else {
-        warn("api", `No token stored — ${describe(config)} will be rejected with 401`);
+        warn(
+          "api",
+          `No token stored — ${describe(config)} will be rejected with 401`,
+        );
       }
     }
 
-    log("api", `→ ${describe(config)}${config.__retryCount ? ` (retry ${config.__retryCount})` : ""}`, {
-      authenticated: !!config.headers?.Authorization,
-      params: config.params,
-      body: parseBody(config.data),
-    });
+    log(
+      "api",
+      `→ ${describe(config)}${config.__retryCount ? ` (retry ${config.__retryCount})` : ""}`,
+      {
+        authenticated: !!config.headers?.Authorization,
+        params: config.params,
+        body: parseBody(config.data),
+      },
+    );
     return config;
   },
   (error) => {
@@ -155,10 +178,16 @@ async function handleRejectedToken(config) {
   if (handlingUnauthorized) return;
   const current = await getToken();
   if (config?.__token && current && config.__token !== current) {
-    warn("api", `Ignoring 401 on ${config.url} — it was sent with an older token`);
+    warn(
+      "api",
+      `Ignoring 401 on ${config.url} — it was sent with an older token`,
+    );
     return;
   }
-  warn("api", `401 on ${config?.url} — clearing session and sending the user to login`);
+  warn(
+    "api",
+    `401 on ${config?.url} — clearing session and sending the user to login`,
+  );
   handlingUnauthorized = true;
   try {
     await clearSession();
@@ -173,26 +202,39 @@ async function handleRejectedToken(config) {
 
 api.interceptors.response.use(
   (response) => {
-    log("api", `← ${response.status} ${describe(response.config)} (${waitedMs(response.config)}ms)`, {
-      body: response.data,
-    });
+    log(
+      "api",
+      `← ${response.status} ${describe(response.config)} (${waitedMs(response.config)}ms)`,
+      {
+        body: response.data,
+      },
+    );
     return response;
   },
   async (error) => {
     const config = error?.config;
     const status = error?.response?.status;
 
-    log("api", `✗ ${status || error?.code || "no response"} ${describe(config)} (${waitedMs(config)}ms)`, {
-      message: error?.message,
-      body: error?.response?.data,
-    });
+    log(
+      "api",
+      `✗ ${status || error?.code || "no response"} ${describe(config)} (${waitedMs(config)}ms)`,
+      {
+        message: error?.message,
+        body: error?.response?.data,
+      },
+    );
 
     if (canRetry(error)) {
       config.__retryCount = (config.__retryCount || 0) + 1;
       const delay =
-        (isServerFailure(error) ? SERVER_ERROR_RETRY_DELAY_MS : RETRY_DELAY_MS) * config.__retryCount;
+        (isServerFailure(error)
+          ? SERVER_ERROR_RETRY_DELAY_MS
+          : RETRY_DELAY_MS) * config.__retryCount;
       const limit = isServerFailure(error) ? SERVER_ERROR_RETRIES : MAX_RETRIES;
-      warn("api", `Retrying ${describe(config)} in ${delay}ms (attempt ${config.__retryCount}/${limit})`);
+      warn(
+        "api",
+        `Retrying ${describe(config)} in ${delay}ms (attempt ${config.__retryCount}/${limit})`,
+      );
       await sleep(delay);
       return api.request(config);
     }
@@ -244,7 +286,8 @@ export async function uploadMultipart(path, formData, method = "POST") {
       key,
       name: value?.name,
       type: value?.type,
-      uriScheme: typeof value?.uri === "string" ? value.uri.split(":")[0] : undefined,
+      uriScheme:
+        typeof value?.uri === "string" ? value.uri.split(":")[0] : undefined,
     })),
   });
 
@@ -269,7 +312,8 @@ export async function uploadMultipart(path, formData, method = "POST") {
     if (status) {
       message = e.response?.data?.message || `Upload failed (${status}).`;
     } else if (e?.code === "ECONNABORTED") {
-      message = "The upload timed out. Please try a smaller file or a better connection.";
+      message =
+        "The upload timed out. Please try a smaller file or a better connection.";
     } else {
       message = `Upload failed: ${e?.message || "unknown network error"}. Please check your connection and try again.`;
     }

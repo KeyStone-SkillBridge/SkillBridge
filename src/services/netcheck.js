@@ -10,13 +10,17 @@ import { log } from "./logger";
 // Measures, from THIS phone, what it can reach and how reliably, so "network
 // error" stops being a guess. It asks three things:
 //   1. control sites  (Google, Cloudflare's edge)  -> is the phone's internet OK?
-//   2. the API's static file (served by the Worker, no database)
-//                                                    -> can the phone reach the Worker?
+//   2. the API's static file (served by the server, no database)
+//                                                    -> can the phone reach the server?
 //   3. an API route that uses the database           -> does the backend itself crash?
+// (The API runs on Render. On its free plan the first request after a quiet
+// period can take ~20s while the service wakes up; that is not a failure.)
 // and prints one "[netcheck]" line per step plus a verdict. It uses its own
 // plain client, so it has no retries, no alerts and no effect on app state.
 // ===========================================================================
-const TIMEOUT_MS = 15000;
+const TIMEOUT_MS = 45000; // long enough for Render's cold start (~23s)
+// BASE_URL ends with "/"; drop it so joined URLs don't contain "//".
+const apiRoot = BASE_URL.replace(/\/+$/, "");
 
 // Any HTTP answer (even a 500) counts as "reached"; only a missing answer is a failure.
 const client = axios.create({ timeout: TIMEOUT_MS, validateStatus: () => true });
@@ -56,10 +60,10 @@ export function verdictFrom({ controls, staticApi, dbApi }) {
     return "The phone failed to reach even the control sites: this looks like a problem with the phone's own connection (Wi-Fi/router/carrier), not the SkillBridge server.";
   }
   if (rate(controls) === 1 && rate(staticApi) < 1) {
-    return "Control sites are fine but the SkillBridge Worker was sometimes unreachable: the problem is on the path to the API (carrier/router routing to workers.dev, or the Worker itself), not your internet in general.";
+    return "Control sites are fine but the SkillBridge server was sometimes unreachable: the server may be waking up (Render's free plan sleeps when idle, so the first request can take ~20s) or restarting, or the path to it is poor. It is not your internet in general.";
   }
   if (serverErrors > 0) {
-    return `The Worker is reachable, but ${serverErrors} of ${dbApi.length} database requests came back as server errors (5xx): that part is the backend crashing, not your connection.`;
+    return `The server is reachable, but ${serverErrors} of ${dbApi.length} database requests came back as server errors (5xx): that part is the backend crashing, not your connection.`;
   }
   if (rate(dbApi) < 1) {
     return "The static page was reachable but some database requests got no answer at all: the server (or the path to it) is dropping some requests.";
@@ -84,8 +88,8 @@ export async function runNetworkCheck() {
   const steps = [
     { key: "controls", name: "Control: Google", url: "https://www.google.com/generate_204", tries: 3 },
     { key: "controls", name: "Control: Cloudflare edge", url: "https://www.cloudflare.com/cdn-cgi/trace", tries: 3, info: traceInfo },
-    { key: "staticApi", name: "API static file (no database)", url: `${BASE_URL}/api-docs.json`, tries: 6 },
-    { key: "dbApi", name: "API database route", url: `${BASE_URL}/api/v1/skills`, tries: 6 },
+    { key: "staticApi", name: "API static file (no database)", url: `${apiRoot}/api-docs.json`, tries: 6 },
+    { key: "dbApi", name: "API database route", url: `${apiRoot}/api/v1/skills`, tries: 6 },
   ];
 
   const grouped = { controls: [], staticApi: [], dbApi: [] };

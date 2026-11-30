@@ -47,7 +47,8 @@ export const asList = (res) => {
 };
 
 // ===========================================================================
-// AUTH — public routes. Only login returns a JWT (valid 7 days).
+// AUTH — public routes. Only login returns a JWT (valid 7 days); login answers
+// 403 until the email is verified.
 // ===========================================================================
 export const authService = {
   // Body: { fullName, email, password }. Returns the user, NO token.
@@ -64,13 +65,22 @@ export const authService = {
   forgotPassword: (data) =>
     api.post("/api/v1/auth/forgot-password", pick(data, ["email"])),
 
+  // Sends a fresh six-digit code to an unverified account (replaces the old one).
+  resendVerificationCode: (data) =>
+    api.post("/api/v1/auth/resend-verification-code", pick(data, ["email"])),
+
+  // Returns { data: { resetToken } }, valid 10 minutes. Pass it to resetPassword.
   verifyResetCode: (data) =>
     api.post("/api/v1/auth/verify-reset-code", pick(data, ["email", "code"])),
 
-  resetPassword: (data) =>
+  // Body: { email, newPassword, confirmPassword }. The resetToken from
+  // verifyResetCode goes in the Authorization header (auth routes are public,
+  // so the interceptor does not attach the login token).
+  resetPassword: (data, resetToken) =>
     api.post(
       "/api/v1/auth/reset-password",
-      pick(data, ["email", "code", "newPassword"]),
+      pick(data, ["email", "newPassword", "confirmPassword"]),
+      { headers: { Authorization: `Bearer ${resetToken}` } },
     ),
 
   // Log in and persist the session. Returns the user.
@@ -160,7 +170,13 @@ export const cvService = {
 const SKILL_GAP_FIELDS = ["cvId", "targetJobTitle", "currentSkills", "requiredSkills"];
 
 export const skillGapService = {
-  create: (data) => api.post("/api/v1/skill-gaps", pick(data, SKILL_GAP_FIELDS)),
+  // targetJobTitle is required. industryFocus and careerStage
+  // (Student | Entry | Mid | Senior | Pivot) are accepted on create only.
+  create: (data) =>
+    api.post(
+      "/api/v1/skill-gaps",
+      pick(data, [...SKILL_GAP_FIELDS, "industryFocus", "careerStage"]),
+    ),
   getAll: () => api.get("/api/v1/skill-gaps"),
   getById: (id) => api.get(`/api/v1/skill-gaps/${id}`),
   update: (id, data) => api.patch(`/api/v1/skill-gaps/${id}`, pick(data, SKILL_GAP_FIELDS)),

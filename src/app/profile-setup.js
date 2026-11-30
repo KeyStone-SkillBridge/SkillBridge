@@ -322,6 +322,8 @@ export default function ProfileSetupScreen() {
             targetJobTitle: targetRole.trim().toLowerCase(),
             currentSkills: selectedSkills.map((s) => s.toLowerCase()),
             requiredSkills: [],
+            industryFocus: field.trim() || undefined,
+            careerStage: getCareerStage(),
           });
           const gap = unwrap(gapRes);
           if (gap?.id) await updateAppState({ skillGapId: gap.id });

@@ -146,14 +146,15 @@ export default function VerifyEmailScreen() {
     }
   }, "handleVerify");
 
-  // Resend Verification Code Placeholder
+  // Resend Verification Code
   const handleResend = useSingleFlight(async () => {
     if (timer > 0) return;
 
     setResending(true);
     try {
-      // Placeholder / hook up to resend endpoint later if provided
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await authService.resendVerificationCode({
+        email: String(userEmail).trim().toLowerCase(),
+      });
       setTimer(60);
       Alert.alert(
         "Code Sent",
@@ -163,7 +164,10 @@ export default function VerifyEmailScreen() {
       logError("verify-email", "handleResend", error);
       Alert.alert(
         "Notice",
-        "A new code could not be sent. Please check your network connection.",
+        getErrorMessage(
+          error,
+          "A new code could not be sent. Please check your network connection.",
+        ),
       );
     } finally {
       setResending(false);
