@@ -54,7 +54,8 @@ export function courseToItem(course) {
     description: course.description,
     url: course.externalUrl || null,
     type: "learning_resource",
-    // "internal" courses have lessons on the server; "external" ones are links.
+    // "internal" courses are lessons on the server (they have an outline);
+    // "external" ones are a link to another site.
     providerType: course.providerType,
     difficulty: course.difficulty,
     estimatedHours: course.estimatedHours,

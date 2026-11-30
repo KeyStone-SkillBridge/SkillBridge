@@ -22,6 +22,7 @@ import Svg, { Circle } from "react-native-svg";
 import LogoSvg from "../../../assets/images/logo.svg";
 import { EmptyCard, LoadingState } from "../../components/StateViews";
 import { getErrorMessage } from "../../services/api";
+import { learningService, unwrap } from "../../services/endpoints";
 import {
   courseToItem,
   itemsMatchingAnySkill,
@@ -41,6 +42,14 @@ import {
 } from "../../services/useSkillBridge";
 import { logError } from "../../services/logger";
 
+// Feather icon for each lesson type in a course outline.
+const LESSON_ICON = {
+  article: "file-text",
+  video: "play-circle",
+  quiz: "help-circle",
+  practical: "tool",
+};
+
 const DIFFICULTY_LABEL = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" };
 
 export default function LearnScreen() {
@@ -48,6 +57,34 @@ export default function LearnScreen() {
   const { data, stats, loading, refreshing, refresh, reload } = useSkillBridge();
   const [activeFilter, setActiveFilter] = useState("modules"); // 'modules' | 'projects'
   const [busyId, setBusyId] = useState(null);
+
+  // "Course outline" drop-downs on internal courses: which are open, and the
+  // modules and lessons fetched for each ({ [courseId]: { state, modules } }).
+  const [openOutlines, setOpenOutlines] = useState({});
+  const [outlines, setOutlines] = useState({});
+
+  const loadOutline = async (courseId) => {
+    setOutlines((prev) => ({ ...prev, [courseId]: { state: "loading", modules: [] } }));
+    try {
+      const detail = unwrap(await learningService.getCourseById(courseId));
+      const byPosition = (a, b) => (a.position || 0) - (b.position || 0);
+      const modules = [...(detail?.modules || [])].sort(byPosition).map((m) => ({
+        ...m,
+        lessons: [...(m.lessons || [])].sort(byPosition),
+      }));
+      setOutlines((prev) => ({ ...prev, [courseId]: { state: "ready", modules } }));
+    } catch (err) {
+      logError("learn", "load course outline", err);
+      setOutlines((prev) => ({ ...prev, [courseId]: { state: "error", modules: [] } }));
+    }
+  };
+
+  const toggleOutline = (courseId) => {
+    const opening = !openOutlines[courseId];
+    setOpenOutlines((prev) => ({ ...prev, [courseId]: opening }));
+    const loaded = outlines[courseId]?.state;
+    if (opening && loaded !== "ready" && loaded !== "loading") loadOutline(courseId);
+  };
 
   const progress = data?.progress || [];
   const recs = data?.recommendations || [];
@@ -135,8 +172,9 @@ export default function LearnScreen() {
     // Courses come from /learning/courses; progress tracking only exists for
     // recommendations, so a course simply opens its link.
     if (rec.source === "course") {
-      // An external course without a link, or anything else, has nothing to open.
-      if (!rec.url && rec.providerType !== "internal") {
+      // A course without a resource link (the server's internal lesson-only
+      // courses) can't be started from here: say so and don't enrol.
+      if (!rec.url) {
         openUrl(null);
         return;
       }
@@ -152,15 +190,7 @@ export default function LearnScreen() {
       } finally {
         setBusyId(null);
       }
-      if (rec.url) {
-        openUrl(rec.url);
-      } else {
-        // An internal course lives on the server as lessons and has no link.
-        Alert.alert(
-          "Course started",
-          "You're enrolled. Tap \"Mark done\" on the card when you've finished it.",
-        );
-      }
+      openUrl(rec.url);
       return;
     }
     setBusyId(`rec-${rec.id}`);
@@ -510,6 +540,62 @@ export default function LearnScreen() {
                 <Text style={styles.moduleCardTitle}>{rec.title}</Text>
                 {!!rec.description && (
                   <Text style={styles.moduleCardDescription}>{rec.description}</Text>
+                )}
+
+                {rec.source === "course" && rec.providerType === "internal" && (
+                  <View style={styles.outlineBox}>
+                    <TouchableOpacity
+                      style={styles.outlineToggle}
+                      activeOpacity={0.8}
+                      onPress={() => toggleOutline(rec.id)}
+                    >
+                      <Text style={styles.outlineToggleText}>Course outline</Text>
+                      <Feather
+                        name={openOutlines[rec.id] ? "chevron-up" : "chevron-down"}
+                        size={16}
+                        color="#731F94"
+                      />
+                    </TouchableOpacity>
+
+                    {openOutlines[rec.id] && (
+                      <View style={styles.outlineBody}>
+                        {outlines[rec.id]?.state === "error" ? (
+                          <TouchableOpacity onPress={() => loadOutline(rec.id)}>
+                            <Text style={styles.outlineNote}>
+                              {"Couldn't load the outline. Tap to retry."}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : !outlines[rec.id] || outlines[rec.id].state === "loading" ? (
+                          <ActivityIndicator size="small" color="#731F94" />
+                        ) : outlines[rec.id].modules.length === 0 ? (
+                          <Text style={styles.outlineNote}>No outline available yet.</Text>
+                        ) : (
+                          outlines[rec.id].modules.map((m, mi) => (
+                            <View key={m.id || mi} style={styles.outlineModule}>
+                              <Text style={styles.outlineModuleTitle}>
+                                Module {mi + 1}: {m.title}
+                              </Text>
+                              {m.lessons.map((l, li) => (
+                                <View key={l.id || li} style={styles.outlineLesson}>
+                                  <Feather
+                                    name={LESSON_ICON[l.contentType] || "file-text"}
+                                    size={13}
+                                    color="#731F94"
+                                  />
+                                  <Text style={styles.outlineLessonTitle}>{l.title}</Text>
+                                  {!!l.durationMinutes && (
+                                    <Text style={styles.outlineLessonMeta}>
+                                      {l.durationMinutes} min
+                                    </Text>
+                                  )}
+                                </View>
+                              ))}
+                            </View>
+                          ))
+                        )}
+                      </View>
+                    )}
+                  </View>
                 )}
 
                 <View style={styles.moduleCardFooter}>
@@ -1079,6 +1165,57 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+  },
+  outlineBox: {
+    marginTop: 10,
+    marginBottom: 4,
+    borderRadius: 12,
+    backgroundColor: "#FAF8FC",
+    overflow: "hidden",
+  },
+  outlineToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  outlineToggleText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#731F94",
+  },
+  outlineBody: {
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    gap: 10,
+  },
+  outlineNote: {
+    fontSize: 12,
+    color: "#7B6F84",
+  },
+  outlineModule: {
+    gap: 6,
+  },
+  outlineModuleTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#131B2A",
+  },
+  outlineLesson: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingLeft: 4,
+  },
+  outlineLessonTitle: {
+    flex: 1,
+    fontSize: 12,
+    color: "#3C303B",
+  },
+  outlineLessonMeta: {
+    fontSize: 11,
+    color: "#7B6F84",
   },
   cardActions: {
     flexDirection: "row",
