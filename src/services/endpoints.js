@@ -177,6 +177,12 @@ export const skillGapService = {
       "/api/v1/skill-gaps",
       pick(data, [...SKILL_GAP_FIELDS, "industryFocus", "careerStage"]),
     ),
+  // Replaces the skills read from the CV with the list the user confirmed
+  // (add or remove), then the server recalculates the skills to develop (no AI).
+  // Max 100 skills of up to 100 characters. Answers the updated skill gap.
+  //   404 = no such analysis, 409 = the analysis isn't completed yet.
+  updateSkills: (id, currentSkills) =>
+    api.put(`/api/v1/skill-gaps/${id}/skills`, { currentSkills }),
   getAll: () => api.get("/api/v1/skill-gaps"),
   getById: (id) => api.get(`/api/v1/skill-gaps/${id}`),
   update: (id, data) => api.patch(`/api/v1/skill-gaps/${id}`, pick(data, SKILL_GAP_FIELDS)),

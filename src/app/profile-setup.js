@@ -334,6 +334,25 @@ export default function ProfileSetupScreen() {
             gapErr?.response?.data || gapErr?.message,
           );
         }
+      } else {
+        // CV path → send the user's edits (skills added or removed after the
+        // analysis) so the server recalculates the skills to develop.
+        try {
+          const confirmed = [
+            ...new Set(
+              selectedSkills
+                .map((s) => String(s).trim().toLowerCase().slice(0, 100))
+                .filter(Boolean),
+            ),
+          ].slice(0, 100);
+          await skillGapService.updateSkills(state.skillGapId, confirmed);
+        } catch (gapErr) {
+          logError("profile-setup", "update skill gap skills", gapErr);
+          console.log(
+            "Skill gap skills notice:",
+            gapErr?.response?.data || gapErr?.message,
+          );
+        }
       }
 
       await updateAppState({
