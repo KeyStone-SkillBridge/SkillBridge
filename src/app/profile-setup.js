@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import KeyboardAvoider from "../components/KeyboardAvoider";
 
 import LogoSvg from "../../assets/images/logo.svg";
 import { getErrorMessage } from "../services/api";
@@ -465,6 +466,7 @@ export default function ProfileSetupScreen() {
         </View>
       </View>
 
+      <KeyboardAvoider>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -828,6 +830,7 @@ export default function ProfileSetupScreen() {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoider>
 
       {/* Status Picker Modal */}
       <Modal visible={statusModalVisible} transparent animationType="fade">
@@ -866,6 +869,7 @@ export default function ProfileSetupScreen() {
 
       {/* Add Custom Skill Modal */}
       <Modal visible={skillModalVisible} transparent animationType="fade">
+        <KeyboardAvoider>
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -897,6 +901,7 @@ export default function ProfileSetupScreen() {
             </View>
           </View>
         </TouchableOpacity>
+        </KeyboardAvoider>
       </Modal>
     </SafeAreaView>
   );

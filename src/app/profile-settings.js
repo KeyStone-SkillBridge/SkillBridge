@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import KeyboardAvoider from "../components/KeyboardAvoider";
 
 import { getErrorMessage } from "../services/api";
 import {
@@ -286,6 +287,7 @@ export default function ProfileScreen() {
           <ActivityIndicator size="large" color="#7A1380" />
         </View>
       ) : (
+      <KeyboardAvoider>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -740,6 +742,7 @@ export default function ProfileScreen() {
           <Feather name="chevron-right" size={22} color="#FFFFFF" />
         </TouchableOpacity>
       </ScrollView>
+      </KeyboardAvoider>
       )}
     </SafeAreaView>
   );

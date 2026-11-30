@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import KeyboardAvoider from "../components/KeyboardAvoider";
 
 import { getErrorMessage } from "../services/api";
 import { userService } from "../services/endpoints";
@@ -90,6 +91,7 @@ export default function SettingsScreen() {
         <Text style={styles.pageTitle}>Settings</Text>
       </View>
 
+      <KeyboardAvoider>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -252,6 +254,7 @@ export default function SettingsScreen() {
           <Text style={styles.logoutText}>Log out</Text>
         </TouchableOpacity>
       </ScrollView>
+      </KeyboardAvoider>
 
       {/* ================= Delete Account Confirmation Modal ================= */}
       <Modal
@@ -263,6 +266,7 @@ export default function SettingsScreen() {
           setDeletePassword("");
         }}
       >
+        <KeyboardAvoider>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Delete account</Text>
@@ -326,6 +330,7 @@ export default function SettingsScreen() {
             </View>
           </View>
         </View>
+        </KeyboardAvoider>
       </Modal>
     </SafeAreaView>
   );

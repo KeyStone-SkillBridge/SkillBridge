@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import KeyboardAvoider from "../components/KeyboardAvoider";
 import { useRouter } from "expo-router";
 import { Ionicons, Feather } from "@expo/vector-icons";
 
@@ -186,6 +187,7 @@ export default function CareerPathScreen() {
         <View style={styles.headerRightPlaceholder} />
       </View>
 
+      <KeyboardAvoider>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -258,6 +260,7 @@ export default function CareerPathScreen() {
           <Text style={styles.addCustomText}>Add Preferred Career Path...</Text>
         </TouchableOpacity>
       </ScrollView>
+      </KeyboardAvoider>
 
       {/* Bottom CTA Container */}
       <View style={styles.bottomBar}>
@@ -292,6 +295,7 @@ export default function CareerPathScreen() {
 
       {/* Add Custom Career Modal */}
       <Modal visible={modalVisible} transparent animationType="fade">
+        <KeyboardAvoider>
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -334,6 +338,7 @@ export default function CareerPathScreen() {
             </View>
           </View>
         </TouchableOpacity>
+        </KeyboardAvoider>
       </Modal>
     </SafeAreaView>
   );
