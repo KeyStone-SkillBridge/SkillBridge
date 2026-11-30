@@ -20,6 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import LogoSvg from "../../../assets/images/logo.svg";
 import NotificationBell from "../../../assets/images/Notifications.svg";
+import SkillEditor, { EditSkillsButton } from "../../components/SkillEditor";
 import { EmptyCard, LoadingState } from "../../components/StateViews";
 import { getErrorMessage } from "../../services/api";
 import { addSkillToRoadmap, skillIcon } from "../../services/skillActions";
@@ -34,6 +35,8 @@ export default function SkillGapScreen() {
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [addingSkill, setAddingSkill] = useState(null);
   const [addedSkills, setAddedSkills] = useState({});
+
+  const [editing, setEditing] = useState(false);
 
   const gap = data?.latestGap;
   const requiredSet = new Set(stats.requiredSkills.map(norm));
@@ -257,6 +260,8 @@ export default function SkillGapScreen() {
             <Text style={styles.summaryText}>{stats.summary}</Text>
           </View>
         )}
+
+        <EditSkillsButton status={gap?.status} onPress={() => setEditing(true)} />
 
         {/* ================= Filter Segmented Pills ================= */}
         <View style={styles.filterPillTrack}>
@@ -485,6 +490,14 @@ export default function SkillGapScreen() {
         </TouchableOpacity>
       </ScrollView>
       )}
+
+      <SkillEditor
+        visible={editing}
+        gapId={gap?.id}
+        skills={stats.currentSkills}
+        onClose={() => setEditing(false)}
+        onSaved={refresh}
+      />
     </SafeAreaView>
   );
 }

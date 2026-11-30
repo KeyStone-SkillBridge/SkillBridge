@@ -1,5 +1,6 @@
 import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import {
   RefreshControl,
   ScrollView,
@@ -11,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import LogoSvg from "../../../assets/images/logo.svg";
+import SkillEditor, { EditSkillsButton } from "../../components/SkillEditor";
 import { EmptyCard, LoadingState } from "../../components/StateViews";
 import { skillIcon } from "../../services/skillActions";
 import { titleCase, useSkillBridge } from "../../services/useSkillBridge";
@@ -54,7 +56,9 @@ const formatDate = (iso) => {
 export default function ProfileScreen() {
   const router = useRouter();
   const { data, stats, loading, refreshing, refresh } = useSkillBridge();
+  const [editingSkills, setEditingSkills] = useState(false);
 
+  const gap = data?.latestGap;
   const profile = data?.profile || {};
   const requiredSet = new Set(stats.requiredSkills.map((s) => s.toLowerCase()));
   const nextTask = stats.tasks.find((t) => t.status !== "done");
@@ -239,6 +243,13 @@ export default function ProfileScreen() {
               </Text>
             </View>
           </View>
+
+          {!!gap && (
+            <EditSkillsButton
+              status={gap.status}
+              onPress={() => setEditingSkills(true)}
+            />
+          )}
 
           {stats.currentSkills.length === 0 ? (
             <EmptyCard
@@ -425,6 +436,14 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </ScrollView>
       )}
+
+      <SkillEditor
+        visible={editingSkills}
+        gapId={gap?.id}
+        skills={stats.currentSkills}
+        onClose={() => setEditingSkills(false)}
+        onSaved={refresh}
+      />
     </SafeAreaView>
   );
 }
