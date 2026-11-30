@@ -1,7 +1,7 @@
 import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -60,6 +60,15 @@ export default function JobsScreen() {
   const [searchFailed, setSearchFailed] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
+
+  // The selected role is shown in the featured card near the top, so picking
+  // one further down the list scrolls back up to it.
+  const scrollRef = useRef(null);
+  const featuredY = useRef(0);
+  const selectRole = (id) => {
+    setSelectedId(id);
+    scrollRef.current?.scrollTo({ y: Math.max(0, featuredY.current - 12), animated: true });
+  };
   const [bookmarks, setBookmarks] = useState({});
 
   useEffect(() => {
@@ -240,6 +249,7 @@ export default function JobsScreen() {
         <LoadingState label="Finding roles for you..." />
       ) : (
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -330,24 +340,28 @@ export default function JobsScreen() {
           })}
         </ScrollView>
 
-        {(data?.matches || []).length === 0 && (
-          <TouchableOpacity
-            style={styles.generateBanner}
-            onPress={handleGenerate}
-            disabled={generating}
-            activeOpacity={0.85}
-          >
-            {generating ? (
-              <ActivityIndicator size="small" color="#731F94" />
-            ) : (
-              <MaterialCommunityIcons name="creation" size={16} color="#731F94" />
-            )}
-            <Text style={styles.generateBannerText}>
-              {generating ? "Calculating your match scores..." : "Get personalised match scores for these roles"}
-            </Text>
-            <Feather name="chevron-right" size={16} color="#731F94" />
-          </TouchableOpacity>
-        )}
+        {/* Always available: with matches saved it recalculates them, which is how
+            the scores pick up skills or new jobs added since the last run. */}
+        <TouchableOpacity
+          style={styles.generateBanner}
+          onPress={handleGenerate}
+          disabled={generating}
+          activeOpacity={0.85}
+        >
+          {generating ? (
+            <ActivityIndicator size="small" color="#731F94" />
+          ) : (
+            <MaterialCommunityIcons name="creation" size={16} color="#731F94" />
+          )}
+          <Text style={styles.generateBannerText}>
+            {generating
+              ? "Calculating your match scores..."
+              : (data?.matches || []).length === 0
+                ? "Get personalised match scores for these roles"
+                : "Recalculate my match scores"}
+          </Text>
+          <Feather name="chevron-right" size={16} color="#731F94" />
+        </TouchableOpacity>
 
         {!featured ? (
           <EmptyCard
@@ -367,7 +381,12 @@ export default function JobsScreen() {
           />
         ) : (
         /* ================= Featured Main Job Card ================= */
-        <View style={styles.featuredJobCard}>
+        <View
+          style={styles.featuredJobCard}
+          onLayout={(e) => {
+            featuredY.current = e.nativeEvent.layout.y;
+          }}
+        >
           {/* Top Title Section */}
           <View style={styles.featuredHeaderRow}>
             <View style={[styles.featuredCompanyLogo, styles.logoInitialsBox]}>
@@ -630,7 +649,7 @@ export default function JobsScreen() {
             key={opp.id}
             style={styles.calibratedRoleCard}
             activeOpacity={0.85}
-            onPress={() => setSelectedId(opp.id)}
+            onPress={() => selectRole(opp.id)}
           >
             <View style={styles.roleCardTopRow}>
               <View style={styles.roleLogoBox}>

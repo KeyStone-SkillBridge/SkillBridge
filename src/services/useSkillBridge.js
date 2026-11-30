@@ -95,8 +95,10 @@ async function fetchAll(previous = null) {
     recommendationService.getPersonalized(),
     cvService.getMyCVs(),
     learningService.getCourses(),
+    learningService.getMyCourses(),
   ]);
-  const [profileR, gapsR, matchesR, roadmapsR, progressR, recsR, cvsR, coursesR] = results;
+  const [profileR, gapsR, matchesR, roadmapsR, progressR, recsR, cvsR, coursesR, enrollmentsR] =
+    results;
 
   const succeeded = (result) => result.status === "fulfilled";
   const errors = results.filter((r) => !succeeded(r)).map((r) => r.reason);
@@ -122,6 +124,10 @@ async function fetchAll(previous = null) {
   const progress = succeeded(progressR) ? asList(progressR.value) : previous?.progress || [];
   const cvs = succeeded(cvsR) ? asList(cvsR.value).sort(byNewest) : previous?.cvs || [];
   const courses = succeeded(coursesR) ? asList(coursesR.value) : previous?.courses || [];
+  // The courses this user has started (POST /learning/enrollments).
+  const enrollments = succeeded(enrollmentsR)
+    ? asList(enrollmentsR.value)
+    : previous?.enrollments || [];
   let recommendations = succeeded(recsR)
     ? asList(recsR.value)
     : previous?.recommendations || [];
@@ -171,12 +177,17 @@ async function fetchAll(previous = null) {
     progress,
     recommendations,
     courses,
+    enrollments,
     cvs,
     appState,
     errors,
     anyLoaded: errors.length < results.length,
   };
 }
+
+// The course an enrolment is for. An item's `courseId` is the course; `id` is
+// used when the server returns the course itself.
+export const enrollmentCourseId = (e) => String(e?.courseId ?? e?.course?.id ?? e?.id);
 
 // ---- Derived values used across screens ------------------------------------------
 export function deriveStats(data) {
@@ -204,7 +215,20 @@ export function deriveStats(data) {
   const doneTasks = tasks.filter((t) => t.status === "done").length;
 
   const progress = data?.progress || [];
-  const completedProgress = progress.filter((p) => p.status === "completed").length;
+  // Learning is tracked two ways: resource progress (recommendations) and
+  // course enrolments. The dashboard and profile count both. A course counts as
+  // completed when the server says so, or when the user marked it done here
+  // (external courses have no lessons, so the server can't record that).
+  const enrollments = data?.enrollments || [];
+  const markedDone = new Set((data?.appState?.completedCourseIds || []).map(String));
+  const completedCourses = enrollments.filter(
+    (e) =>
+      (e.status ?? e.enrollment?.status) === "completed" ||
+      markedDone.has(enrollmentCourseId(e)),
+  ).length;
+  const learningTotal = progress.length + enrollments.length;
+  const completedProgress =
+    progress.filter((p) => p.status === "completed").length + completedCourses;
   const inProgress = progress.filter((p) => p.status === "in_progress");
 
   const startDate = data?.activeRoadmap?.startDate || data?.activeRoadmap?.createdAt;
@@ -234,6 +258,7 @@ export function deriveStats(data) {
     doneTasks,
     taskPct: tasks.length ? Math.round((doneTasks / tasks.length) * 100) : 0,
     completedProgress,
+    learningTotal,
     inProgress,
     dayNumber,
     hasCV: (data?.cvs || []).length > 0,

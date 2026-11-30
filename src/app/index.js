@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
-import { Animated, StatusBar, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Animated, StatusBar, StyleSheet, View } from "react-native";
 
 import LogoSvg from "../../assets/images/logo.svg";
 import { userService } from "../services/endpoints";
@@ -10,23 +10,17 @@ import { log, logError } from "../services/logger";
 
 export default function SplashScreen() {
   const router = useRouter();
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
+  // The native splash (app.json) already shows this same logo, at the same size
+  // and position, on the same background. So the logo stays still here and only
+  // the name fades in; animating the logo too would make it vanish and reappear.
+  const [fadeAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 600,
-        useNativeDriver: true,
-      }),
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 7,
-        tension: 40,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 600,
+      useNativeDriver: true,
+    }).start();
 
     const determineRoute = async () => {
       // Minimum display timer so splash is visible and smooth (1.8s)
@@ -72,24 +66,16 @@ export default function SplashScreen() {
     };
 
     determineRoute();
-  }, [fadeAnim, scaleAnim, router]);
+  }, [fadeAnim, router]);
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#F9F9FB" />
 
-      <Animated.View
-        style={[
-          styles.logoContainer,
-          {
-            opacity: fadeAnim,
-            transform: [{ scale: scaleAnim }],
-          },
-        ]}
-      >
-        <LogoSvg width={110} height={110} fill="#7A1380" />
-        <Text style={styles.brandTitle}>SkillBridge</Text>
-      </Animated.View>
+      <LogoSvg width={110} height={110} fill="#7A1380" />
+      <Animated.Text style={[styles.brandTitle, { opacity: fadeAnim }]}>
+        SkillBridge
+      </Animated.Text>
     </View>
   );
 }
@@ -101,12 +87,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  logoContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  // Placed under the centred logo (half of its 110px height + a gap) without
+  // moving the logo, so it sits exactly where the native splash drew it.
   brandTitle: {
-    marginTop: 18,
+    position: "absolute",
+    top: "50%",
+    marginTop: 73,
     fontSize: 26,
     fontWeight: "800",
     color: "#7A1380", // matching signature purple brand color

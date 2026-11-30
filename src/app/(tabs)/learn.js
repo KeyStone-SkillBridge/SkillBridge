@@ -28,8 +28,17 @@ import {
   matchItemsToSkill,
   recommendationToItem,
 } from "../../services/courseMatching";
-import { setLearningProgress, startLearning } from "../../services/skillActions";
-import { titleCase, useSkillBridge } from "../../services/useSkillBridge";
+import {
+  completeCourse,
+  enrollInCourse,
+  setLearningProgress,
+  startLearning,
+} from "../../services/skillActions";
+import {
+  enrollmentCourseId,
+  titleCase,
+  useSkillBridge,
+} from "../../services/useSkillBridge";
 import { logError } from "../../services/logger";
 
 const DIFFICULTY_LABEL = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" };
@@ -46,6 +55,27 @@ export default function LearnScreen() {
   progress.forEach((p) => {
     progressByRec[String(p.recommendationId)] = p;
   });
+
+  // Courses are tracked by enrolment (POST /learning/enrollments), keyed by the
+  // course id.
+  const enrolledByCourse = {};
+  (data?.enrollments || []).forEach((e) => {
+    enrolledByCourse[enrollmentCourseId(e)] = e;
+  });
+  // Courses the user marked as done (see completeCourse).
+  const markedDone = new Set((data?.appState?.completedCourseIds || []).map(String));
+
+  // The "started" state of a card, in the same shape as a progress record.
+  const recordFor = (item) => {
+    if (item.source !== "course") return progressByRec[String(item.id)];
+    const enrollment = enrolledByCourse[String(item.id)];
+    if (!enrollment) return undefined;
+    const done =
+      (enrollment.status ?? enrollment.enrollment?.status) === "completed" ||
+      markedDone.has(String(item.id));
+    const status = done ? "completed" : "in_progress";
+    return { status, progressPercentage: enrollment.progressPercentage || 0, isCourse: true };
+  };
 
   // Learning content fetched from the backend, matched to the user's skill gaps:
   //   - recommendations (personalised by the server), shown as they come
@@ -79,22 +109,58 @@ export default function LearnScreen() {
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - circumference * (pathwayPct / 100);
 
-  const openUrl = (url) => {
+  // Opens in an in-app browser sheet, so closing it returns to this screen.
+  // Falls back to the system browser if the in-app one can't be used.
+  const openUrl = async (url) => {
     if (!url) {
       Alert.alert("No link", "This resource doesn't have a link yet.");
       return;
     }
-    Linking.openURL(url).catch((e) => {
-      logError("learn", "open link", e);
-      Alert.alert("Couldn't open link", url);
-    });
+    try {
+      const WebBrowser = await import("expo-web-browser");
+      await WebBrowser.openBrowserAsync(url, {
+        toolbarColor: "#731F94",
+        controlsColor: "#FFFFFF",
+      });
+    } catch (e) {
+      logError("learn", "open link in app", e);
+      Linking.openURL(url).catch((err) => {
+        logError("learn", "open link", err);
+        Alert.alert("Couldn't open link", url);
+      });
+    }
   };
 
   const handleStart = async (rec) => {
     // Courses come from /learning/courses; progress tracking only exists for
     // recommendations, so a course simply opens its link.
     if (rec.source === "course") {
-      openUrl(rec.url);
+      // An external course without a link, or anything else, has nothing to open.
+      if (!rec.url && rec.providerType !== "internal") {
+        openUrl(null);
+        return;
+      }
+      setBusyId(`rec-${rec.id}`);
+      try {
+        // Enrol first so the card shows as started when the user comes back.
+        await enrollInCourse(rec.id);
+        await reload();
+      } catch (err) {
+        logError("learn", "enrol in course", err);
+        Alert.alert("Couldn't start course", getErrorMessage(err));
+        return;
+      } finally {
+        setBusyId(null);
+      }
+      if (rec.url) {
+        openUrl(rec.url);
+      } else {
+        // An internal course lives on the server as lessons and has no link.
+        Alert.alert(
+          "Course started",
+          "You're enrolled. Tap \"Mark done\" on the card when you've finished it.",
+        );
+      }
       return;
     }
     setBusyId(`rec-${rec.id}`);
@@ -108,6 +174,33 @@ export default function LearnScreen() {
     } finally {
       setBusyId(null);
     }
+  };
+
+  // The user says they finished a course they started.
+  const handleComplete = (rec) => {
+    Alert.alert(
+      "Mark as completed?",
+      `Mark "${rec.title}" as completed? This counts it towards your learning progress.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Mark done",
+          onPress: async () => {
+            setBusyId(`rec-${rec.id}`);
+            try {
+              await completeCourse(rec.id);
+              await reload();
+            } catch (err) {
+              logError("learn", "complete course", err);
+              if (err?.response?.status === 401) return; // root layout redirects to login
+              Alert.alert("Couldn't mark as completed", getErrorMessage(err));
+            } finally {
+              setBusyId(null);
+            }
+          },
+        },
+      ],
+    );
   };
 
   const handleProgress = async (record, pct) => {
@@ -393,7 +486,7 @@ export default function LearnScreen() {
           />
         ) : (
           visible.map((rec) => {
-            const record = progressByRec[String(rec.id)];
+            const record = recordFor(rec);
             const busy = busyId === `rec-${rec.id}`;
             return (
               <View key={rec.id} style={styles.card}>
@@ -407,7 +500,9 @@ export default function LearnScreen() {
                     {record
                       ? record.status === "completed"
                         ? "Completed ✓"
-                        : `${record.progressPercentage || 0}% done`
+                        : record.isCourse
+                          ? "Started ✓"
+                          : `${record.progressPercentage || 0}% done`
                       : rec.skill?.name || ""}
                   </Text>
                 </View>
@@ -425,9 +520,22 @@ export default function LearnScreen() {
                     </Text>
                   </View>
                   {record ? (
-                    <TouchableOpacity onPress={() => openUrl(rec.url)}>
-                      <Text style={styles.linkText}>Open →</Text>
-                    </TouchableOpacity>
+                    <View style={styles.cardActions}>
+                      {record.isCourse && record.status !== "completed" && (
+                        <TouchableOpacity disabled={busy} onPress={() => handleComplete(rec)}>
+                          {busy ? (
+                            <ActivityIndicator size="small" color="#731F94" />
+                          ) : (
+                            <Text style={styles.linkText}>Mark done</Text>
+                          )}
+                        </TouchableOpacity>
+                      )}
+                      {(!record.isCourse || !!rec.url) && (
+                        <TouchableOpacity onPress={() => openUrl(rec.url)}>
+                          <Text style={styles.linkText}>Open →</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   ) : (
                     <TouchableOpacity
                       style={styles.launchPillBtn}
@@ -971,6 +1079,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+  },
+  cardActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
   },
   metaRow: {
     flexDirection: "row",

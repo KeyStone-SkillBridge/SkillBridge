@@ -1,4 +1,4 @@
-import { progressService, roadmapService, unwrap } from "./endpoints";
+import { learningService, progressService, roadmapService, unwrap } from "./endpoints";
 import { logError } from "./logger";
 import { getAppState, updateAppState } from "./session";
 import { invalidateSkillBridge, titleCase } from "./useSkillBridge";
@@ -104,6 +104,51 @@ export async function startLearning(recommendationId) {
     logError("skillActions", "start learning", err);
     if (err?.response?.status !== 409) throw err;
   }
+  invalidateSkillBridge();
+}
+
+// Courses (/learning/courses) are tracked by enrolment, not by progress.
+// 409 means "already enrolled", which is the state we want anyway.
+export async function enrollInCourse(courseId) {
+  try {
+    await learningService.enroll({ courseId });
+  } catch (err) {
+    if (err?.response?.status !== 409) {
+      logError("skillActions", "enrol in course", err);
+      throw err;
+    }
+  }
+  invalidateSkillBridge();
+}
+
+// Mark a started course as done.
+//  - Internal courses have lessons: completing every lesson lets the server
+//    mark the enrolment completed.
+//  - External courses are just a link with no lessons, and the server has no
+//    way to record them as finished, so the done state is kept on this phone.
+// The id is always saved locally too, so the app shows it as completed even if
+// the server doesn't flip the enrolment status.
+export async function completeCourse(courseId) {
+  try {
+    const detail = unwrap(await learningService.getCourseById(courseId));
+    const lessons = (detail?.modules || []).flatMap((m) => m.lessons || []);
+    for (const lesson of lessons) {
+      try {
+        await learningService.completeLesson(lesson.id);
+      } catch (err) {
+        // 409 = this lesson was already completed.
+        if (err?.response?.status !== 409) throw err;
+      }
+    }
+  } catch (err) {
+    logError("skillActions", "complete course", err);
+    throw err;
+  }
+
+  const state = await getAppState();
+  const done = new Set((state.completedCourseIds || []).map(String));
+  done.add(String(courseId));
+  await updateAppState({ completedCourseIds: [...done] });
   invalidateSkillBridge();
 }
 

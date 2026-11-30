@@ -15,7 +15,7 @@ import {
 } from "react-native";
 
 import { getErrorMessage } from "../services/api";
-import { skillGapService } from "../services/endpoints";
+import { matchingService, skillGapService } from "../services/endpoints";
 import { logError } from "../services/logger";
 import { invalidateSkillBridge, titleCase } from "../services/useSkillBridge";
 
@@ -107,6 +107,17 @@ function EditorSheet({ gapId, skills, onClose, onSaved }) {
     setSaving(true);
     try {
       await skillGapService.updateSkills(gapId, draft);
+
+      // Job match scores are saved on the server and only change when they are
+      // regenerated, so recompute them from the new skills. The skills are
+      // already saved by now, so a failure here (for example no jobs to match
+      // yet) must not turn into a failed save.
+      try {
+        await matchingService.generate();
+      } catch (matchErr) {
+        logError("skill-editor", "regenerate job matches", matchErr);
+      }
+
       onClose();
       invalidateSkillBridge();
       await onSaved?.();
@@ -134,7 +145,7 @@ function EditorSheet({ gapId, skills, onClose, onSaved }) {
           </View>
           <Text style={styles.hint}>
             Remove anything that is wrong and add what we missed. Your skill gaps are
-            recalculated when you save.
+            recalculated, and your job matches refreshed, when you save.
           </Text>
 
           <View style={styles.addRow}>

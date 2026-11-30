@@ -30,7 +30,6 @@ export default function HomeScreen() {
 
   const matches = data?.matches || [];
   const requiredSet = new Set(stats.requiredSkills.map((s) => s.toLowerCase()));
-  const progress = data?.progress || [];
 
   // Onboarding milestones driven by real data
   const milestones = [
@@ -308,10 +307,10 @@ export default function HomeScreen() {
             </View>
             <View style={styles.telemetryNumberRow}>
               <Text style={styles.telemetryNumberBig}>{stats.completedProgress}</Text>
-              <Text style={styles.telemetryNumberSub}>/ {progress.length}</Text>
+              <Text style={styles.telemetryNumberSub}>/ {stats.learningTotal}</Text>
             </View>
             <Text style={styles.telemetryCaptionGray}>
-              {progress.length ? "Resources completed" : "Start a resource to track"}
+              {stats.learningTotal ? "Resources completed" : "Start a resource to track"}
             </Text>
           </TouchableOpacity>
         </View>

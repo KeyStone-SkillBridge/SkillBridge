@@ -39,7 +39,7 @@ export const asList = (res) => {
   const payload = unwrap(res);
   if (Array.isArray(payload)) return payload;
   if (payload && typeof payload === "object") {
-    for (const key of ["items", "results", "rows", "matches", "roadmaps", "opportunities"]) {
+    for (const key of ["items", "results", "rows", "matches", "roadmaps", "opportunities", "courses", "enrollments"]) {
       if (Array.isArray(payload[key])) return payload[key];
     }
   }
@@ -326,7 +326,9 @@ export const opportunityService = {
 // a completed skill gap with currentSkills.
 // ===========================================================================
 export const matchingService = {
-  generate: () => api.post("/api/v1/matching/generate", null, { timeout: 60000 }),
+  // The body is empty, but it must be `{}`: a `null` body is sent as the text
+  // "null", which the server's JSON parser rejects with a 400.
+  generate: () => api.post("/api/v1/matching/generate", {}, { timeout: 60000 }),
   getSaved: () => api.get("/api/v1/matching"),
 };
 
