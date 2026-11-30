@@ -38,7 +38,8 @@ export default function SignUpScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(true);
+  // Consent must be given by the user, never pre-ticked.
+  const [agreeTerms, setAgreeTerms] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -235,7 +236,9 @@ export default function SignUpScreen() {
                 )}
               </View>
               <Text style={styles.termsText}>
-                I agree to the Terms Of Service & Privacy Policy
+                I agree to the Terms Of Service & Privacy Policy, and I consent to
+                my CV and profile being analysed to give me career
+                recommendations.
               </Text>
             </TouchableOpacity>
 

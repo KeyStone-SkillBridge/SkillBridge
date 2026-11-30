@@ -437,10 +437,10 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.cohortInfoCol}>
-            <Text style={styles.cohortTag}>SkillBridge Pro</Text>
-            <Text style={styles.cohortTitle}>Join an Analyst Cohort</Text>
+            <Text style={styles.cohortTag}>Coming soon</Text>
+            <Text style={styles.cohortTitle}>Analyst Cohorts</Text>
             <Text style={styles.cohortSubtitle}>
-              Peer reviews, mentor sessions & mock interviews.
+              Peer reviews and mentor sessions are planned.
             </Text>
           </View>
 

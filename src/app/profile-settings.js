@@ -209,6 +209,38 @@ export default function ProfileScreen() {
     }
   }, "handlePickDocument");
 
+  // Permanently delete one uploaded CV (the user's right to remove their data).
+  const handleDeleteCv = (cv) => {
+    const isActive = cv.id === activeCv?.id;
+    Alert.alert(
+      "Delete this CV?",
+      `"${cv.fileName}" will be permanently deleted.${
+        isActive ? " It is the CV your current skill analysis is based on." : ""
+      } This can't be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setCvBusy("Deleting CV...");
+              await cvService.deleteCV(cv.id);
+              invalidateSkillBridge();
+              await reload();
+            } catch (err) {
+              logError("profile-settings", "delete CV", err);
+              if (err?.response?.status === 401) return;
+              Alert.alert("Couldn't delete CV", getErrorMessage(err));
+            } finally {
+              setCvBusy("");
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const handleReanalyze = useSingleFlight(async () => {
     if (!activeCv?.id || cvBusy) return;
     try {
@@ -490,6 +522,41 @@ export default function ProfileScreen() {
                 </Text>
               </View>
             </View>
+            <TouchableOpacity
+              onPress={() => handleDeleteCv(activeCv)}
+              disabled={!!cvBusy}
+              hitSlop={10}
+              accessibilityLabel="Delete this CV"
+            >
+              <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Older uploads (each upload is kept until it is deleted) */}
+        {(data?.cvs || []).length > 1 && (
+          <View style={styles.otherCvsBox}>
+            <Text style={styles.otherCvsTitle}>Other CVs on file ({data.cvs.length - 1})</Text>
+            {data.cvs.slice(1).map((cv) => (
+              <View key={cv.id} style={styles.otherCvRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.otherCvName} numberOfLines={1}>{cv.fileName}</Text>
+                  <Text style={styles.otherCvMeta}>
+                    {[fmtSize(cv.fileSize), `Uploaded ${fmtDate(cv.updatedAt || cv.createdAt)}`]
+                      .filter(Boolean)
+                      .join(" • ")}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => handleDeleteCv(cv)}
+                  disabled={!!cvBusy}
+                  hitSlop={10}
+                  accessibilityLabel="Delete this CV"
+                >
+                  <Ionicons name="trash-outline" size={19} color="#B3261E" />
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
         )}
 
@@ -635,71 +702,19 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* ================= 7. Upgrade to Pathfinder Pro ================= */}
+        {/* ================= 7. Paid plans (not available yet) ================= */}
         <View style={styles.upgradeCard}>
           <View style={styles.rowBetween}>
             <View style={styles.growthBadge}>
-              <Ionicons name="flash" size={12} color="#FFFFFF" />
-              <Text style={styles.growthBadgeText}>
-                Accelerated Career Growth
-              </Text>
+              <Ionicons name="time-outline" size={12} color="#FFFFFF" />
+              <Text style={styles.growthBadgeText}>Coming soon</Text>
             </View>
-            <Text style={styles.pricingText}>₦3,500/mo</Text>
           </View>
 
-          <Text style={styles.upgradeTitle}>Upgrade to Pathfinder Pro</Text>
+          <Text style={styles.upgradeTitle}>SkillBridge Pro</Text>
           <Text style={styles.upgradeDescription}>
-            Unlock high-volume Nigerian & remote hiring pipeline with
-            specialized tooling.
-          </Text>
-
-          {/* Checklist */}
-          <View style={styles.checkItemRow}>
-            <Ionicons
-              name="checkmark-circle-outline"
-              size={18}
-              color="#7A1380"
-            />
-            <Text style={styles.checkItemText}>
-              Unlimited Career Track deep dives & SQL benchmarks
-            </Text>
-          </View>
-
-          <View style={styles.checkItemRow}>
-            <Ionicons
-              name="checkmark-circle-outline"
-              size={18}
-              color="#7A1380"
-            />
-            <Text style={styles.checkItemText}>
-              Direct Recruiter InMail pings to verified talent teams
-            </Text>
-          </View>
-
-          <View style={styles.checkItemRow}>
-            <Ionicons
-              name="checkmark-circle-outline"
-              size={18}
-              color="#7A1380"
-            />
-            <Text style={styles.checkItemText}>
-              1-on-1 Mentor capstone review (Finance & Tech tracks)
-            </Text>
-          </View>
-
-          {/* Checkout CTA */}
-          <TouchableOpacity
-            style={styles.upgradeCtaBtn}
-            activeOpacity={0.85}
-            onPress={() => router.push("/upgrade")}
-          >
-            <Text style={styles.upgradeCtaText}>
-              Upgrade via Paystack / Flutterwave
-            </Text>
-          </TouchableOpacity>
-
-          <Text style={styles.saveNoticeText}>
-            Save 33% by choosing ₦28,000 / annual bill
+            Paid plans are not available yet. Everything in the app is free
+            for now.
           </Text>
         </View>
 
@@ -1054,6 +1069,33 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#7A1380",
     marginLeft: 3,
+  },
+  otherCvsBox: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    gap: 10,
+  },
+  otherCvsTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#131B2A",
+  },
+  otherCvRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  otherCvName: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#3C303B",
+  },
+  otherCvMeta: {
+    fontSize: 11,
+    color: "#7B6F84",
+    marginTop: 1,
   },
   activeCvBar: {
     backgroundColor: "#7A1380",

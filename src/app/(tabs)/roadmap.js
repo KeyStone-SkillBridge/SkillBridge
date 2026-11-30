@@ -25,7 +25,12 @@ import LogoSvg from "../../../assets/images/logo.svg"; // Points to your downloa
 import { EmptyCard, LoadingState } from "../../components/StateViews";
 import { getErrorMessage } from "../../services/api";
 import { getAppState, updateAppState } from "../../services/session";
-import { cycleTaskStatus, generateRoadmap } from "../../services/skillActions";
+import {
+  cycleTaskStatus,
+  deleteRoadmap,
+  deleteRoadmapTask,
+  generateRoadmap,
+} from "../../services/skillActions";
 import { titleCase, useSkillBridge } from "../../services/useSkillBridge";
 import { logError } from "../../services/logger";
 import { useSingleFlight } from "../../services/singleFlight";
@@ -121,6 +126,55 @@ export default function RoadmapScreen() {
     }
   };
 
+  // The user stays in control of the plan: any task, or the whole roadmap, can
+  // be removed.
+  const handleDeleteTask = (task) => {
+    if (!roadmap?.id) return;
+    Alert.alert("Remove this task?", `"${task.title}" will be removed from your roadmap.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          setUpdatingTask(task.id);
+          try {
+            await deleteRoadmapTask(roadmap.id, task.id);
+            await reload();
+          } catch (err) {
+            logError("roadmap", "handleDeleteTask", err);
+            Alert.alert("Couldn't remove task", getErrorMessage(err));
+          } finally {
+            setUpdatingTask(null);
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleDeleteRoadmap = () => {
+    if (!roadmap?.id) return;
+    Alert.alert(
+      "Delete this roadmap?",
+      "The whole 30/60/90-day plan and its tasks will be deleted. You can generate a new one afterwards. This can't be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteRoadmap(roadmap.id);
+              await reload();
+            } catch (err) {
+              logError("roadmap", "handleDeleteRoadmap", err);
+              Alert.alert("Couldn't delete roadmap", getErrorMessage(err));
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const toggleLocalSkill = async (skill) => {
     const done = new Set(localPlan.done);
     done.has(skill) ? done.delete(skill) : done.add(skill);
@@ -207,6 +261,16 @@ export default function RoadmapScreen() {
               <Feather name="external-link" size={18} color="#731F94" />
             </TouchableOpacity>
           )}
+
+          <TouchableOpacity
+            style={styles.helpCircleBtn}
+            hitSlop={10}
+            disabled={busy}
+            onPress={() => handleDeleteTask(task)}
+            accessibilityLabel="Remove this task"
+          >
+            <Feather name="trash-2" size={17} color="#B3261E" />
+          </TouchableOpacity>
         </View>
       </>
     );
@@ -596,6 +660,13 @@ export default function RoadmapScreen() {
           <Text style={styles.workspaceBtnText}>View Learning Resources</Text>
           <Feather name="arrow-right" size={18} color="#FFFFFF" />
         </TouchableOpacity>
+
+        {!!roadmap && (
+          <TouchableOpacity style={styles.deleteRoadmapBtn} onPress={handleDeleteRoadmap}>
+            <Feather name="trash-2" size={14} color="#B3261E" />
+            <Text style={styles.deleteRoadmapText}>Delete this roadmap</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
       )}
     </SafeAreaView>
@@ -603,6 +674,19 @@ export default function RoadmapScreen() {
 }
 
 const styles = StyleSheet.create({
+  deleteRoadmapBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 14,
+    marginTop: 6,
+  },
+  deleteRoadmapText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#B3261E",
+  },
   resumeBtnMuted: {
     backgroundColor: "#A396A6",
   },

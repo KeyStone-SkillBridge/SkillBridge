@@ -95,6 +95,20 @@ export async function cycleTaskStatus(roadmapId, task) {
   return next;
 }
 
+// Remove one task from a roadmap.
+export async function deleteRoadmapTask(roadmapId, taskId) {
+  await roadmapService.deleteTask(roadmapId, taskId);
+  invalidateSkillBridge();
+}
+
+// Delete a whole roadmap (the user can then generate a fresh one).
+export async function deleteRoadmap(roadmapId) {
+  await roadmapService.delete(roadmapId);
+  const state = await getAppState();
+  if (state.roadmapId === roadmapId) await updateAppState({ roadmapId: null });
+  invalidateSkillBridge();
+}
+
 // ---- Learning progress -----------------------------------------------------------
 // Start tracking a recommendation. 409 means it is already tracked — fine.
 export async function startLearning(recommendationId) {

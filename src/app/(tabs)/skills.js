@@ -189,7 +189,7 @@ export default function SkillGapScreen() {
             <View style={styles.specBadge}>
               <Text style={styles.specBadgeText}>
                 {gap?.status === "completed"
-                  ? "AI Verified"
+                  ? "AI-analysed"
                   : gap?.status === "failed"
                     ? "Analysis Failed"
                     : gap

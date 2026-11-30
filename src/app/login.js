@@ -27,6 +27,10 @@ import { logError } from "../services/logger";
 import { setPendingCredentials } from "../services/session";
 import { useSingleFlight } from "../services/singleFlight";
 
+// The server has no Google / OAuth sign-in route yet, so the button is hidden
+// rather than shown doing nothing. Flip this when the backend supports it.
+const GOOGLE_SIGN_IN_ENABLED = false;
+
 export default function LoginScreen() {
   const router = useRouter();
 
@@ -250,6 +254,9 @@ export default function LoginScreen() {
               )}
             </TouchableOpacity>
 
+            {/* Hidden until the backend supports Google sign-in (no OAuth endpoint yet). */}
+            {GOOGLE_SIGN_IN_ENABLED && (
+              <>
             {/* Divider */}
             <View style={styles.dividerContainer}>
               <View style={styles.dividerLine} />
@@ -289,6 +296,9 @@ export default function LoginScreen() {
               </Svg>
               <Text style={styles.googleButtonText}>Continue with Google</Text>
             </TouchableOpacity>
+
+              </>
+            )}
 
             {/* Bottom Nav to Sign Up */}
             <View style={styles.signupRow}>

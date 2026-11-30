@@ -38,7 +38,51 @@ const FILTERS = [
   { key: "All", icon: null, label: "All Roles" },
   { key: "Grad", icon: "school-outline", label: "Internship / Fresh Grad" },
   { key: "Remote", icon: "home", label: "Hybrid / Remote" },
+  { key: "Job", icon: null, label: "Full-time" },
+  { key: "Freelance", icon: null, label: "Freelance" },
 ];
+
+const norm = (s) => String(s || "").trim().toLowerCase();
+
+// "3 days ago", "2 weeks ago"... for when a listing was last confirmed live.
+const timeAgo = (iso) => {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  if (Number.isNaN(t)) return "";
+  const days = Math.max(0, Math.floor((Date.now() - t) / 86400000));
+  if (days < 1) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 14) return `${days} days ago`;
+  if (days < 60) return `${Math.floor(days / 7)} weeks ago`;
+  return `${Math.floor(days / 30)} months ago`;
+};
+
+// Where a listing came from and how fresh it is (the PRD's "opportunity
+// authenticity": users should know the origin before trusting a role).
+const originLine = (opp) => {
+  const source =
+    opp.sourceName ||
+    (opp.source === "aggregated" ? "Aggregated listing" : opp.source === "manual" ? "Added by SkillBridge" : "");
+  const seen = timeAgo(opp.lastSeenAt);
+  return [source && `Source: ${source}`, seen && `Last confirmed ${seen}`].filter(Boolean).join(" · ");
+};
+
+// Missing skills tagged by how much the role asks for them, must-haves first.
+const gapsByImportance = (missing, opp) => {
+  const required = new Set((opp.requiredSkills || []).map(norm));
+  const preferred = new Set((opp.preferredSkills || []).map(norm));
+  const rank = { required: 0, preferred: 1, other: 2 };
+  return (missing || [])
+    .map((skill) => ({
+      skill,
+      kind: required.has(norm(skill)) ? "required" : preferred.has(norm(skill)) ? "preferred" : "other",
+    }))
+    .sort((a, b) => rank[a.kind] - rank[b.kind]);
+};
+
+const deadlinePassed = (opp) => {
+  const t = opp.deadline ? new Date(opp.deadline).getTime() : NaN;
+  return !Number.isNaN(t) && t < Date.now() - 86400000;
+};
 
 // Active opportunities, optionally filtered by a search term.
 const fetchOpportunities = (q) =>
@@ -125,6 +169,8 @@ export default function JobsScreen() {
     const out = [];
     const push = (opp, match) => {
       if (!opp || seen.has(opp.id)) return;
+      // Never offer a role the server already marks as expired or closed.
+      if (["expired", "closed"].includes(opp.status)) return;
       seen.add(opp.id);
       out.push({ opp, match: match || matchByOpp[opp.id] || null });
     };
@@ -134,6 +180,8 @@ export default function JobsScreen() {
     return out.filter(({ opp }) => {
       if (activeFilter === "Grad") return ["internship", "graduate_program", "fellowship"].includes(opp.type);
       if (activeFilter === "Remote") return ["remote", "hybrid"].includes(opp.workMode);
+      if (activeFilter === "Job") return opp.type === "job";
+      if (activeFilter === "Freelance") return opp.type === "freelance";
       return true;
     });
   }, [data?.matches, searchResults, activeFilter, query]);
@@ -445,6 +493,13 @@ export default function JobsScreen() {
             </View>
           </View>
 
+          {!!originLine(featured.opp) && (
+            <Text style={styles.originLine}>
+              {originLine(featured.opp)}
+              {deadlinePassed(featured.opp) ? " · Deadline has passed" : ""}
+            </Text>
+          )}
+
           {/* Nested SkillBridge Match Engine Card */}
           <View style={styles.matchEngineCard}>
             <View style={styles.engineHeaderRow}>
@@ -559,22 +614,30 @@ export default function JobsScreen() {
                   </TouchableOpacity>
                 </View>
 
-                {featuredMissing.slice(0, 4).map((skill) => (
-                  <View key={skill} style={styles.gapCard}>
-                    <Feather
-                      name="info"
-                      size={14}
-                      color="#D97706"
-                      style={{ marginTop: 2 }}
-                    />
-                    <View style={{ flex: 1, marginLeft: 8 }}>
-                      <Text style={styles.gapCardTitle}>{titleCase(skill)}</Text>
-                      <Text style={styles.gapCardDesc}>
-                        Required for this role — add it to your roadmap to raise your match.
-                      </Text>
+                {/* A missing skill is a development step, not a rejection, and
+                    a must-have gap matters more than a nice-to-have one. */}
+                {gapsByImportance(featuredMissing, featured.opp)
+                  .slice(0, 5)
+                  .map(({ skill, kind }) => (
+                    <View key={skill} style={styles.gapCard}>
+                      <Feather
+                        name="info"
+                        size={14}
+                        color={kind === "required" ? "#D97706" : "#7B6F84"}
+                        style={{ marginTop: 2 }}
+                      />
+                      <View style={{ flex: 1, marginLeft: 8 }}>
+                        <Text style={styles.gapCardTitle}>{titleCase(skill)}</Text>
+                        <Text style={styles.gapCardDesc}>
+                          {kind === "required"
+                            ? "Must-have for this role. Add it to your roadmap to raise your match."
+                            : kind === "preferred"
+                              ? "Nice to have. Not a dealbreaker, but it would strengthen your application."
+                              : "Related to this role. Building it can help your match."}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                ))}
+                  ))}
               </>
             )}
 
@@ -680,6 +743,25 @@ export default function JobsScreen() {
               </Text>
             </View>
 
+            {!!match?.explanation && (
+              <Text style={styles.roleExplain} numberOfLines={2}>
+                {match.explanation}
+              </Text>
+            )}
+            {!!match &&
+              (Array.isArray(match.matchedSkills) || Array.isArray(match.missingSkills)) && (
+                <Text style={styles.roleExplainMeta}>
+                  {(match.matchedSkills || []).length} skills matched ·{" "}
+                  {(match.missingSkills || []).length} to build
+                </Text>
+              )}
+            {!!originLine(opp) && (
+              <Text style={styles.originLineSmall}>
+                {originLine(opp)}
+                {deadlinePassed(opp) ? " · Deadline has passed" : ""}
+              </Text>
+            )}
+
             {(opp.requiredSkills || []).length > 0 && (
               <View style={styles.roleChipsRow}>
                 {opp.requiredSkills.slice(0, 3).map((s) => (
@@ -707,6 +789,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "800",
     color: "#731F94",
+  },
+  originLine: {
+    fontSize: 11,
+    color: "#7B6F84",
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  originLineSmall: {
+    fontSize: 10,
+    color: "#7B6F84",
+    marginTop: 6,
+  },
+  roleExplain: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#3C303B",
+    marginTop: 8,
+  },
+  roleExplainMeta: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#731F94",
+    marginTop: 4,
   },
   generateBanner: {
     flexDirection: "row",

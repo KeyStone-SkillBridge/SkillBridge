@@ -45,6 +45,71 @@ export function extractUser(body) {
   return body?.data?.user || body?.user || null;
 }
 
+// ---- Secure storage for the token ---------------------------------------------
+// The JWT goes in the phone's Keychain / Keystore (expo-secure-store) instead
+// of plain AsyncStorage. The module is loaded lazily and everything falls back
+// to AsyncStorage when it isn't available (for example a development build made
+// before the package was added), so the app still works in that case.
+let secureStore; // undefined = not tried yet, null = unavailable
+async function getSecureStore() {
+  if (secureStore !== undefined) return secureStore;
+  try {
+    const mod = await import("expo-secure-store");
+    secureStore = (await mod.isAvailableAsync()) ? mod : null;
+  } catch (_e) {
+    secureStore = null;
+  }
+  return secureStore;
+}
+
+async function readStoredToken() {
+  const store = await getSecureStore();
+  if (!store) return AsyncStorage.getItem(TOKEN_KEY);
+  try {
+    const secure = await store.getItemAsync(TOKEN_KEY);
+    if (secure) return secure;
+  } catch (e) {
+    logError("session", "reading the secure token", e);
+  }
+  // Move a token saved by an earlier version out of plain storage.
+  const legacy = await AsyncStorage.getItem(TOKEN_KEY);
+  if (legacy) {
+    try {
+      await store.setItemAsync(TOKEN_KEY, legacy);
+      await AsyncStorage.removeItem(TOKEN_KEY);
+    } catch (e) {
+      logError("session", "moving the token to secure storage", e);
+    }
+  }
+  return legacy;
+}
+
+async function writeStoredToken(token) {
+  const store = await getSecureStore();
+  if (store) {
+    try {
+      await store.setItemAsync(TOKEN_KEY, token);
+      await AsyncStorage.removeItem(TOKEN_KEY); // never leave a plain copy
+      return;
+    } catch (e) {
+      logError("session", "saving the secure token", e);
+    }
+  }
+  await AsyncStorage.setItem(TOKEN_KEY, token);
+}
+
+async function removeStoredToken() {
+  const store = await getSecureStore();
+  if (store) {
+    try {
+      await store.deleteItemAsync(TOKEN_KEY);
+    } catch (e) {
+      logError("session", "removing the secure token", e);
+    }
+  }
+  await AsyncStorage.removeItem(TOKEN_KEY);
+}
+
 // ---- Token store -----------------------------------------------------------
 let memoryToken = null;
 let tokenLoaded = false;
@@ -55,7 +120,7 @@ async function loadStoredToken() {
   const versionAtStart = sessionVersion;
   let stored = null;
   try {
-    stored = sanitizeToken(await AsyncStorage.getItem(TOKEN_KEY));
+    stored = sanitizeToken(await readStoredToken());
   } catch (e) {
     logError("session", "reading the stored token", e);
   }
@@ -81,7 +146,7 @@ export async function saveSession(token, user) {
   sessionVersion += 1;
   memoryToken = clean;
   tokenLoaded = true;
-  await AsyncStorage.setItem(TOKEN_KEY, clean);
+  await writeStoredToken(clean);
   if (user) await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
   log("session", "Session saved", { hasUser: !!user });
 }
@@ -91,7 +156,8 @@ export async function clearSession() {
   memoryToken = null;
   tokenLoaded = true;
   pendingCredentials = null;
-  await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY, APP_STATE_KEY]);
+  await removeStoredToken();
+  await AsyncStorage.multiRemove([USER_KEY, APP_STATE_KEY]);
   log("session", "Session cleared");
 }
 

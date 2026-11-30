@@ -51,6 +51,7 @@ export default function ProfileSetupScreen() {
   const [targetRole, setTargetRole] = useState("");
   const [experience, setExperience] = useState("0–1 yrs");
   const [openToRemote, setOpenToRemote] = useState(true);
+  const [locationText, setLocationText] = useState("");
 
   // --- Step 2 State ---
   const [uploadedFile, setUploadedFile] = useState(null);
@@ -309,7 +310,11 @@ export default function ProfileSetupScreen() {
         bio: `Skills: ${selectedSkills.join(", ")}`,
         education: `${status}${field.trim() ? ` • ${field.trim()}` : ""}`,
         experience: `${experienceText.trim() || "Not specified"} (${experience})`,
-        location: openToRemote ? "Open to Remote" : "Onsite",
+        // The real place (city / state) first, then the remote preference.
+        location:
+          [locationText.trim(), openToRemote ? "Open to remote" : ""]
+            .filter(Boolean)
+            .join(" · ") || undefined,
         careerGoal: targetRole.trim(),
       });
 
@@ -507,6 +512,19 @@ export default function ProfileSetupScreen() {
                 placeholderTextColor="#A894A6"
                 value={targetRole}
                 onChangeText={setTargetRole}
+              />
+            </View>
+
+            {/* Location */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Location</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Yaba, Lagos"
+                placeholderTextColor="#A894A6"
+                value={locationText}
+                onChangeText={setLocationText}
+                maxLength={100}
               />
             </View>
 
